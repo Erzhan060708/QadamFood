@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/bag_model.dart';
-import '../models/order_model.dart';
 import '../services/api_service.dart';
 import '../services/favorites_service.dart';
-import 'order_qr_screen.dart';
+import 'booking_instruction_screen.dart';
 import 'auth_screen.dart';
 
 class BagDetailScreen extends StatefulWidget {
@@ -18,10 +17,15 @@ class BagDetailScreen extends StatefulWidget {
 class _BagDetailScreenState extends State<BagDetailScreen> {
   bool isBuying = false;
   bool isFavorite = false;
+  int? bookingFee;
 
   @override
   void initState() {
     super.initState();
+    ApiService.getBookingConfig().then((config) {
+      if (mounted)
+        setState(() => bookingFee = (config['booking_fee'] as num).toInt());
+    }).catchError((_) {});
     FavoritesService.getIds().then((ids) {
       if (mounted) setState(() => isFavorite = ids.contains(widget.bag.id));
     });
@@ -30,21 +34,11 @@ class _BagDetailScreenState extends State<BagDetailScreen> {
   Future<void> _buyBag() async {
     setState(() => isBuying = true);
     try {
-      final res = await ApiService.createOrder(int.parse(widget.bag.id));
+      final res = await ApiService.reserveOrder(int.parse(widget.bag.id));
       if (!mounted) return;
-      final orderModel = OrderModel(
-        id: res['order_id'].toString(),
-        bagId: widget.bag.id,
-        qrCode: res['qr_code'],
-        status: 'paid',
-        createdAt: DateTime.now(),
-        bagTitle: widget.bag.title,
-        storeName: widget.bag.storeName,
-        pickupTime: widget.bag.pickupTime,
-        discountedPrice: widget.bag.discountedPrice,
-      );
       Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => OrderQrScreen(order: orderModel)),
+        MaterialPageRoute(
+            builder: (_) => BookingInstructionScreen(booking: res)),
       );
     } catch (e) {
       if (!mounted) return;
@@ -211,7 +205,8 @@ class _BagDetailScreenState extends State<BagDetailScreen> {
                             borderRadius: BorderRadius.circular(16),
                           ),
                           child: const Text(
-                            'Сатып алғаннан кейін QR-код шығады. Оны кафе қызметкеріне көрсетіңіз.',
+                            'Бронь 15 минут сақталады. 100 ₸ төлемін растағаннан кейін '
+                            'тапсырысты алу коды беріледі.',
                             style: TextStyle(
                                 height: 1.4, color: Color(0xFF0A2E26)),
                           ),
@@ -242,7 +237,7 @@ class _BagDetailScreenState extends State<BagDetailScreen> {
                       : Text(
                           bag.isSoldOut
                               ? 'Таусылған'
-                              : 'Сатып алу · ${currency.format(bag.discountedPrice)}',
+                              : 'Брондау${bookingFee == null ? '' : ' (${currency.format(bookingFee)})'}',
                           style: const TextStyle(
                               fontSize: 16,
                               color: Colors.white,

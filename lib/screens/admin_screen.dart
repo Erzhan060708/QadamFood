@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../services/api_service.dart';
 
 // ═══════════════════════════════════════════════════════════════
@@ -17,7 +18,6 @@ class _AdminScreenState extends State<AdminScreen>
     with SingleTickerProviderStateMixin {
   final _passwordCtrl = TextEditingController();
 
-  static const _ADMIN_PASSWORD = 'qadam2025';
   bool _isAuthenticated = false;
 
   late TabController _tabController;
@@ -36,13 +36,16 @@ class _AdminScreenState extends State<AdminScreen>
     super.dispose();
   }
 
-  void _authenticate() {
-    if (_passwordCtrl.text.trim() == _ADMIN_PASSWORD) {
-      setState(() => _isAuthenticated = true);
-    } else {
+  Future<void> _authenticate() async {
+    final password = _passwordCtrl.text.trim();
+    try {
+      await ApiService.getAdminOrders(password, status: 'pending');
+      if (mounted) setState(() => _isAuthenticated = true);
+    } catch (_) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Пароль қате'),
+          content: Text('Пароль қате немесе серверге қосылу мүмкін болмады'),
           backgroundColor: Colors.red,
         ),
       );
@@ -83,17 +86,17 @@ class _AdminScreenState extends State<AdminScreen>
           tabs: const [
             Tab(icon: Icon(Icons.storefront), text: 'Кафелер'),
             Tab(icon: Icon(Icons.shopping_bag), text: 'Пакеттер'),
-            Tab(icon: Icon(Icons.receipt_long), text: 'Заказдар'),
+            Tab(icon: Icon(Icons.receipt_long), text: 'Брондар'),
             Tab(icon: Icon(Icons.people), text: 'Қолданушылар'), // ЖАҢА ТАБ
           ],
         ),
       ),
       body: TabBarView(
         controller: _tabController,
-        children: const [
+        children: [
           _CafesTab(),
           _BagsTab(),
-          _OrdersTab(),
+          _OrdersTab(adminPassword: _passwordCtrl.text.trim()),
           _UsersTab(), // ЖАҢА ЭКРАН
         ],
       ),
@@ -458,7 +461,6 @@ class _AddCafeDialogState extends State<_AddCafeDialog> {
   final _addressCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
   final _hoursCtrl = TextEditingController(text: '09:00 - 22:00');
-  final _descCtrl = TextEditingController();
   final _ratingCtrl = TextEditingController(text: '4.5');
   final _imageCtrl = TextEditingController();
 
@@ -1098,18 +1100,22 @@ class _AddBagDialogState extends State<_AddBagDialog> {
 }
 
 // ═══════════════════════════════════════════════════════════════
-//  TAB 3: ORDERS
+//  TAB 3: BOOKINGS
 // ═══════════════════════════════════════════════════════════════
 class _OrdersTab extends StatefulWidget {
-  const _OrdersTab();
+  final String adminPassword;
+  const _OrdersTab({required this.adminPassword});
 
   @override
   State<_OrdersTab> createState() => _OrdersTabState();
 }
 
 class _OrdersTabState extends State<_OrdersTab> {
+  final _codeCtrl = TextEditingController();
   List<Map<String, dynamic>> _orders = [];
   bool _loading = true;
+  bool _working = false;
+  String? _loadError;
 
   @override
   void initState() {
@@ -1117,144 +1123,295 @@ class _OrdersTabState extends State<_OrdersTab> {
     _load();
   }
 
+  @override
+  void dispose() {
+    _codeCtrl.dispose();
+    super.dispose();
+  }
+
   Future<void> _load() async {
-    setState(() => _loading = true);
+    if (mounted) setState(() => _loading = true);
     try {
-      final res = await ApiService.getAdminOrders();
+      final res = await ApiService.getAdminOrders(widget.adminPassword);
+      if (!mounted) return;
       setState(() {
         _orders = List<Map<String, dynamic>>.from(res);
+        _loadError = null;
         _loading = false;
       });
-    } catch (_) {
-      setState(() => _loading = false);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadError = e.toString();
+        _loading = false;
+      });
     }
   }
 
-  Future<void> _complete(String id) async {
+  Future<void> _confirm(int id) async {
+    setState(() => _working = true);
     try {
-      await ApiService.completeOrder(int.parse(id));
-      _load();
+      final result = await ApiService.confirmBooking(id, widget.adminPassword);
+      if (!mounted) return;
+      setState(() => _working = false);
+      await _showPickupCode(result);
+      await _load();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _working = false);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Қате: $e')));
+    }
+  }
+
+  Future<void> _cancel(int id) async {
+    setState(() => _working = true);
+    try {
+      await ApiService.cancelBooking(id, widget.adminPassword);
+      await _load();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('Қате: $e')));
       }
+    } finally {
+      if (mounted) setState(() => _working = false);
     }
+  }
+
+  Future<void> _redeem() async {
+    final code = _codeCtrl.text.trim();
+    if (code.length != 6) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('6 таңбалы кодты енгізіңіз')));
+      return;
+    }
+    setState(() => _working = true);
+    try {
+      await ApiService.redeemPickupCode(code, widget.adminPassword);
+      _codeCtrl.clear();
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Тапсырыс берілді ✓')));
+      }
+      await _load();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Қате: $e')));
+      }
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  Future<void> _showPickupCode(Map<String, dynamic> booking) async {
+    final bookingNo = booking['booking_number']?.toString() ?? '';
+    final code = booking['pickup_code']?.toString() ?? '';
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Төлем расталды'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(bookingNo),
+            const SizedBox(height: 8),
+            Text(code,
+                style: const TextStyle(
+                    fontSize: 38,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 6,
+                    color: Color(0xFF0A5443))),
+            const SizedBox(height: 8),
+            const Text('Кодты клиентке WhatsApp арқылы қолмен жіберіңіз.'),
+          ],
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Жабу')),
+          FilledButton.icon(
+            onPressed: () async {
+              final shareText =
+                  'Qadam Food $bookingNo броні расталды. Кафеден алу кодыңыз: $code';
+              final uri = Uri.https('wa.me', '/', {'text': shareText});
+              await launchUrl(uri, mode: LaunchMode.platformDefault);
+            },
+            icon: const Icon(Icons.share),
+            label: const Text('WhatsApp-та бөлісу'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAF7),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _orders.isEmpty
-              ? Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.receipt_long,
-                          size: 80, color: Colors.grey.shade300),
-                      const SizedBox(height: 16),
-                      Text('Заказдар жоқ',
-                          style: TextStyle(color: Colors.grey.shade600)),
-                    ],
-                  ),
-                )
-              : RefreshIndicator(
-                  onRefresh: _load,
-                  child: ListView.builder(
-                    padding: const EdgeInsets.all(16),
-                    itemCount: _orders.length,
-                    itemBuilder: (_, i) {
-                      final o = _orders[i];
-                      final bag = o['bags'] as Map<String, dynamic>?;
-                      final store = bag?['stores'] as Map<String, dynamic>?;
-                      final isPaid = o['status'] == 'paid';
-                      final isCompleted = o['status'] == 'completed';
-                      return Card(
-                        elevation: 0,
-                        color: Colors.white,
-                        margin: const EdgeInsets.only(bottom: 12),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(20)),
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 10, vertical: 4),
-                                    decoration: BoxDecoration(
-                                      color: isCompleted
-                                          ? Colors.grey.shade200
-                                          : const Color(0xFFFCEFCB),
-                                      borderRadius: BorderRadius.circular(20),
-                                    ),
-                                    child: Text(
-                                      isCompleted ? 'Аяқталды' : 'Белсенді',
-                                      style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.bold,
-                                          color: isCompleted
-                                              ? Colors.grey.shade700
-                                              : const Color(0xFF0A5443)),
-                                    ),
-                                  ),
-                                  const Spacer(),
-                                  Text(o['qr_code'] ?? '',
-                                      style: const TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.bold,
-                                          letterSpacing: 1)),
-                                ],
-                              ),
-                              const SizedBox(height: 10),
-                              Text(bag?['title'] ?? '—',
-                                  style: const TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.bold)),
-                              Text('🏪 ${store?['name'] ?? '—'}',
-                                  style: TextStyle(
-                                      color: Colors.grey.shade600,
-                                      fontSize: 13)),
-                              Text(
-                                  '👤 ${(o['user'] as Map?)?['full_name'] ?? ''} ${(o['user'] as Map?)?['email'] ?? ''}',
-                                  style: TextStyle(
-                                      color: Colors.grey.shade600,
-                                      fontSize: 12)),
-                              if (isPaid) ...[
-                                const SizedBox(height: 12),
-                                SizedBox(
-                                  width: double.infinity,
-                                  child: ElevatedButton.icon(
-                                    onPressed: () =>
-                                        _complete(o['id'].toString()),
-                                    icon: const Icon(Icons.check,
-                                        color: Colors.white, size: 18),
-                                    label: const Text('Заказды аяқтау',
-                                        style: TextStyle(
-                                            color: Colors.white,
-                                            fontWeight: FontWeight.bold)),
-                                    style: ElevatedButton.styleFrom(
-                                        backgroundColor:
-                                            const Color(0xFF0A5443),
-                                        shape: RoundedRectangleBorder(
-                                            borderRadius:
-                                                BorderRadius.circular(10))),
-                                  ),
-                                ),
-                              ],
-                            ],
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+            child: Card(
+              elevation: 0,
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                        'Kaspi аударымын клиенттің WhatsApp түбіртегімен тексеріп барып растаңыз. Кодты клиентке қолмен жіберіңіз.',
+                        style: TextStyle(height: 1.35)),
+                    const SizedBox(height: 10),
+                    const Text('Кодты растау',
+                        style: TextStyle(fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 8),
+                    Row(children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _codeCtrl,
+                          keyboardType: TextInputType.number,
+                          maxLength: 6,
+                          decoration: const InputDecoration(
+                            labelText: 'Клиенттің 6 таңбалы коды',
+                            counterText: '',
+                            border: OutlineInputBorder(),
                           ),
                         ),
-                      );
-                    },
-                  ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton(
+                        onPressed: _working ? null : _redeem,
+                        style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFF0A5443)),
+                        child: const Text('Растау'),
+                      ),
+                    ]),
+                  ],
                 ),
+              ),
+            ),
+          ),
+          if (_loading)
+            const Expanded(child: Center(child: CircularProgressIndicator()))
+          else if (_loadError != null)
+            Expanded(
+              child: Center(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text(_loadError!, textAlign: TextAlign.center),
+                  const SizedBox(height: 12),
+                  OutlinedButton(
+                      onPressed: _load, child: const Text('Қайта жүктеу')),
+                ]),
+              ),
+            )
+          else if (_orders.isEmpty)
+            const Expanded(child: Center(child: Text('Әзірге бронь жоқ')))
+          else
+            Expanded(
+              child: RefreshIndicator(
+                onRefresh: _load,
+                child: ListView.builder(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: _orders.length,
+                  itemBuilder: (_, i) {
+                    final o = _orders[i];
+                    final bag = o['bags'] as Map<String, dynamic>?;
+                    final store = bag?['stores'] as Map<String, dynamic>?;
+                    final customer = o['user'] as Map<String, dynamic>?;
+                    final status = o['status']?.toString() ?? '';
+                    final pending = status == 'pending';
+                    final paid = status == 'paid';
+                    final createdAt =
+                        DateTime.tryParse(o['created_at']?.toString() ?? '');
+                    final dateLabel = createdAt == null
+                        ? 'Уақыты белгісіз'
+                        : '${createdAt.toLocal()}'.substring(0, 16);
+                    return Card(
+                      elevation: 0,
+                      color: Colors.white,
+                      margin: const EdgeInsets.only(bottom: 12),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18)),
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(children: [
+                              Expanded(
+                                child: Text(
+                                    o['booking_number']?.toString() ??
+                                        'QF-${o['id']}',
+                                    style: const TextStyle(
+                                        fontSize: 17,
+                                        fontWeight: FontWeight.w800,
+                                        color: Color(0xFF0A5443))),
+                              ),
+                              Text(pending
+                                  ? 'Төлем күтілуде'
+                                  : paid
+                                      ? 'Расталды'
+                                      : status == 'completed'
+                                          ? 'Алынды'
+                                          : 'Бас тартылды'),
+                            ]),
+                            const SizedBox(height: 8),
+                            Text(bag?['title']?.toString() ?? 'Пакет'),
+                            Text('🏪 ${store?['name'] ?? '—'}'),
+                            Text(
+                                '👤 ${customer?['full_name'] ?? '—'} · ${customer?['email'] ?? ''}',
+                                style: TextStyle(color: Colors.grey.shade700)),
+                            Text('🕒 $dateLabel',
+                                style: TextStyle(color: Colors.grey.shade600)),
+                            if (paid && o['pickup_code'] != null) ...[
+                              const SizedBox(height: 8),
+                              SelectableText('Алу коды: ${o['pickup_code']}',
+                                  style: const TextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.bold,
+                                      letterSpacing: 2,
+                                      color: Color(0xFF0A5443))),
+                            ],
+                            if (pending) ...[
+                              const SizedBox(height: 12),
+                              Row(children: [
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    onPressed: _working
+                                        ? null
+                                        : () => _cancel(o['id'] as int),
+                                    icon: const Icon(Icons.close),
+                                    label: const Text('Бас тарту'),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: FilledButton.icon(
+                                    onPressed: _working
+                                        ? null
+                                        : () => _confirm(o['id'] as int),
+                                    icon: const Icon(Icons.verified_outlined),
+                                    label: const Text('Төлем расталды'),
+                                    style: FilledButton.styleFrom(
+                                        backgroundColor:
+                                            const Color(0xFF0A5443)),
+                                  ),
+                                ),
+                              ]),
+                            ],
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

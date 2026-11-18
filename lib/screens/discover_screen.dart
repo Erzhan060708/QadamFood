@@ -411,7 +411,11 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         'Пакетті таңда',
         'Күн соңындағы жаңа ұсынысты бронда.'
       ),
-      (Icons.qr_code_2_rounded, 'QR ал', 'Тапсырысыңды QR арқылы раста.'),
+      (
+        Icons.confirmation_number_outlined,
+        'Бронь жаса',
+        'Төлем расталған соң алу кодын ал.'
+      ),
       (Icons.restaurant_rounded, 'Алып кет', 'Көрсетілген уақытта кафеден ал.')
     ];
     return LayoutBuilder(builder: (_, box) {

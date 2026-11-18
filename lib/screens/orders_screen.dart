@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'dart:async';
 import '../models/order_model.dart';
 import '../services/api_service.dart';
 import 'order_qr_screen.dart';
@@ -18,51 +19,51 @@ class _OrdersScreenState extends State<OrdersScreen>
   List<OrderModel> _orders = [];
   bool _isLoading = true;
   bool _isLoggedIn = false;
+  bool _loadingRequest = false;
+  Timer? _pollingTimer;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _load();
+      _pollingTimer = Timer.periodic(
+          const Duration(seconds: 5), (_) => _load(silent: true));
+    });
   }
 
   @override
   void dispose() {
     _tabController.dispose();
+    _pollingTimer?.cancel();
     super.dispose();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool silent = false}) async {
+    if (_loadingRequest) return;
+    _loadingRequest = true;
     try {
       final response = await ApiService.getOrders();
       if (!mounted) return;
       setState(() {
-        _orders = response.map((j) {
-          final bag = j['bags'] ?? {};
-          final store = bag['stores'] ?? {};
-          return OrderModel(
-            id: j['id'].toString(),
-            bagId: '', // Бұл өріс UI-да қолданылмайды
-            qrCode: j['qr_code'] ?? '',
-            status: j['status'] ?? 'paid',
-            createdAt: DateTime.parse(j['created_at']),
-            bagTitle: bag['title'] ?? 'Surprise Bag',
-            storeName: store['name'] ?? 'Store',
-            pickupTime: '${bag['pickup_start']} - ${bag['pickup_end']}',
-            discountedPrice:
-                (bag['discounted_price'] as num?)?.toDouble() ?? 0.0,
-          );
-        }).toList();
+        _orders = response
+            .map((j) => OrderModel.fromJson(Map<String, dynamic>.from(j)))
+            .toList();
         _isLoggedIn = true;
         _isLoading = false;
       });
     } catch (e) {
-      debugPrint('Ошибка загрузки заказов: $e');
+      debugPrint('Тапсырыстарды жүктеу қатесі: $e');
       if (!mounted) return;
-      setState(() {
-        _isLoading = false;
-        _isLoggedIn = false; // Егер токен жоқ болса, кірмеген болып саналады
-      });
+      if (!silent) {
+        setState(() {
+          _isLoading = false;
+          _isLoggedIn = false;
+        });
+      }
+    } finally {
+      _loadingRequest = false;
     }
   }
 
@@ -138,7 +139,7 @@ class _OrdersScreenState extends State<OrdersScreen>
               const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
           tabs: [
             Tab(text: 'Белсенді (${_activeOrders.length})'),
-            Tab(text: 'Аяқталған (${_historyOrders.length})'),
+            Tab(text: 'Тарих (${_historyOrders.length})'),
           ],
         ),
       ),
@@ -221,7 +222,7 @@ class _OrdersScreenState extends State<OrdersScreen>
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
-                    isActive ? 'Белсенді' : 'Аяқталған',
+                    _statusLabel(order.status),
                     style: TextStyle(
                       color: isActive
                           ? const Color(0xFF0A5443)
@@ -249,6 +250,10 @@ class _OrdersScreenState extends State<OrdersScreen>
             Text(order.storeName,
                 style: TextStyle(color: Colors.grey.shade600, fontSize: 14)),
             const SizedBox(height: 6),
+            Text('Бронь № ${order.bookingNumber}',
+                style: const TextStyle(
+                    color: Color(0xFF0A5443), fontWeight: FontWeight.w700)),
+            const SizedBox(height: 6),
             Row(
               children: [
                 const Icon(Icons.access_time,
@@ -258,7 +263,47 @@ class _OrdersScreenState extends State<OrdersScreen>
                     style: const TextStyle(fontSize: 12)),
               ],
             ),
-            if (isActive) ...[
+            if (order.status == 'pending') ...[
+              const SizedBox(height: 14),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                    color: const Color(0xFFFFF4DF),
+                    borderRadius: BorderRadius.circular(12)),
+                child: const Text('Төлем расталуын күтіп тұр…',
+                    style: TextStyle(
+                        color: Color(0xFF704C11), fontWeight: FontWeight.w600)),
+              ),
+            ],
+            if (order.status == 'paid' && order.pickupCode != null) ...[
+              const SizedBox(height: 14),
+              Container(
+                width: double.infinity,
+                padding:
+                    const EdgeInsets.symmetric(vertical: 18, horizontal: 12),
+                decoration: BoxDecoration(
+                    color: const Color(0xFFEAF3ED),
+                    borderRadius: BorderRadius.circular(14)),
+                child: Column(
+                  children: [
+                    Text(order.pickupCode!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                            fontSize: 52,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 9,
+                            color: Color(0xFF0A5443))),
+                    const SizedBox(height: 5),
+                    const Text('Осы кодты кафеге көрсетіңіз',
+                        style: TextStyle(fontWeight: FontWeight.w600)),
+                  ],
+                ),
+              ),
+            ],
+            if (order.status == 'paid' &&
+                order.pickupCode == null &&
+                order.qrCode.isNotEmpty) ...[
               const SizedBox(height: 14),
               SizedBox(
                 width: double.infinity,
@@ -286,9 +331,28 @@ class _OrdersScreenState extends State<OrdersScreen>
                 ),
               ),
             ],
+            if (order.status == 'completed') ...[
+              const SizedBox(height: 12),
+              const Text('Алынды ✓',
+                  style: TextStyle(
+                      color: Color(0xFF0A5443), fontWeight: FontWeight.bold)),
+            ],
+            if (order.status == 'cancelled') ...[
+              const SizedBox(height: 12),
+              const Text('Бронь тоқтатылды',
+                  style: TextStyle(color: Colors.black54)),
+            ],
           ],
         ),
       ),
     );
   }
+
+  String _statusLabel(String status) => switch (status) {
+        'pending' => 'Төлем күтілуде',
+        'paid' => 'Расталды',
+        'completed' => 'Алынды',
+        'cancelled' => 'Бас тартылды',
+        _ => 'Белгісіз',
+      };
 }
