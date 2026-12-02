@@ -13,7 +13,7 @@ class BookingInstructionScreen extends StatelessWidget {
       booking['booking_number']?.toString() ??
       'QF-${booking['order_id'] ?? ''}';
   int get _fee => (booking['booking_fee'] as num?)?.toInt() ?? 0;
-  String get _kaspiPhone => booking['kaspi_phone']?.toString() ?? '';
+  String get _merchantName => booking['merchant_name']?.toString() ?? 'ИП';
   String get _whatsAppPhone => booking['whatsapp_phone']?.toString() ?? '';
 
   Future<void> _openWhatsApp(BuildContext context) async {
@@ -76,7 +76,7 @@ class BookingInstructionScreen extends StatelessWidget {
                           fontWeight: FontWeight.bold,
                           color: Color(0xFF173B30))),
                   const SizedBox(height: 8),
-                  Text('$_bookingNumber',
+                  Text(_bookingNumber,
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                           fontSize: 38,
@@ -91,16 +91,79 @@ class BookingInstructionScreen extends StatelessWidget {
                     label: const Text('Бронь нөмірін көшіру'),
                   ),
                   const SizedBox(height: 20),
-                  _InstructionCard(
-                    icon: Icons.account_balance_wallet_outlined,
-                    title: '1. Kaspi арқылы аударыңыз',
-                    body: '$_kaspiPhone нөміріне $_fee ₸ аударыңыз. '
-                        'Түсініктемеге $_bookingNumber жазыңыз.',
-                    action: TextButton.icon(
-                      onPressed: () =>
-                          _copy(context, _kaspiPhone, 'Kaspi нөмірі'),
-                      icon: const Icon(Icons.copy),
-                      label: const Text('Нөмірді көшіру'),
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(18, 20, 18, 14),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(22),
+                      border: Border.all(color: const Color(0xFFE6ECE7)),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF173B30).withValues(alpha: .06),
+                          blurRadius: 24,
+                          offset: const Offset(0, 8),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      children: [
+                        Row(children: [
+                          Container(
+                            width: 42,
+                            height: 42,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFFF0EB),
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: const Icon(Icons.qr_code_2_rounded,
+                                color: Color(0xFFE54B3D)),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text('Kaspi QR арқылы төлеңіз',
+                                    style: TextStyle(
+                                        fontSize: 17,
+                                        fontWeight: FontWeight.w800,
+                                        color: Color(0xFF173B30))),
+                                Text('$_merchantName · $_fee ₸',
+                                    style: const TextStyle(
+                                        color: Color(0xFF68766E))),
+                              ],
+                            ),
+                          ),
+                        ]),
+                        const SizedBox(height: 12),
+                        LayoutBuilder(builder: (context, constraints) {
+                          final imageWidth =
+                              constraints.maxWidth.clamp(1.0, 360.0);
+                          return ClipRRect(
+                            borderRadius: BorderRadius.circular(14),
+                            child: Image.asset(
+                              'assets/payments/kaspi_ip_qr.jpeg',
+                              width: imageWidth,
+                              height: imageWidth * (1280 / 720),
+                              fit: BoxFit.contain,
+                              semanticLabel: 'ИП Габидиннің Kaspi QR төлемі',
+                            ),
+                          );
+                        }),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Kaspi қосымшасымен QR-ды сканерлеп, түсініктемеге бронь нөмірін жазыңыз.',
+                          textAlign: TextAlign.center,
+                          style:
+                              TextStyle(color: Color(0xFF68766E), height: 1.4),
+                        ),
+                        TextButton.icon(
+                          onPressed: () =>
+                              _copy(context, _bookingNumber, 'Бронь нөмірі'),
+                          icon: const Icon(Icons.copy_rounded, size: 18),
+                          label: const Text('Бронь нөмірін көшіру'),
+                        ),
+                      ],
                     ),
                   ),
                   const SizedBox(height: 12),

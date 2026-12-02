@@ -138,7 +138,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                             _menuTile(
                                                 Icons.receipt_long_outlined,
                                                 'Менің тапсырыстарым',
-                                                'QR код пен алу уақытын қарау',
+                                                'Бронь мен алу кодын қарау',
                                                 () =>
                                                     widget.onNavigate?.call(3)),
                                             _menuTile(
