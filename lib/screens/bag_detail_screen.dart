@@ -141,7 +141,7 @@ class _BagDetailScreenState extends State<BagDetailScreen> {
                                 borderRadius: BorderRadius.circular(20),
                               ),
                               child: Text(
-                                '−${bag.discountPercent.toInt()}%',
+                                '−${bag.discountPercent.round()}%',
                                 style: const TextStyle(
                                   color: Color(0xFFFF8A00),
                                   fontWeight: FontWeight.bold,

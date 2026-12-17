@@ -21,6 +21,7 @@ class _OrdersScreenState extends State<OrdersScreen>
   bool _isLoggedIn = false;
   bool _loadingRequest = false;
   Timer? _pollingTimer;
+  Timer? _countdownTimer;
 
   @override
   void initState() {
@@ -30,6 +31,11 @@ class _OrdersScreenState extends State<OrdersScreen>
       _load();
       _pollingTimer = Timer.periodic(
           const Duration(seconds: 5), (_) => _load(silent: true));
+      _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted && _orders.any((order) => order.status == 'pending')) {
+          setState(() {});
+        }
+      });
     });
   }
 
@@ -37,7 +43,21 @@ class _OrdersScreenState extends State<OrdersScreen>
   void dispose() {
     _tabController.dispose();
     _pollingTimer?.cancel();
+    _countdownTimer?.cancel();
     super.dispose();
+  }
+
+  Duration _remainingPaymentTime(OrderModel order) {
+    final elapsed = DateTime.now().toUtc().difference(order.createdAt.toUtc());
+    final remaining = const Duration(minutes: 15) - elapsed;
+    return remaining.isNegative ? Duration.zero : remaining;
+  }
+
+  String _countdown(OrderModel order) {
+    final seconds = _remainingPaymentTime(order).inSeconds;
+    final minutes = (seconds ~/ 60).toString().padLeft(2, '0');
+    final remainder = (seconds % 60).toString().padLeft(2, '0');
+    return '$minutes:$remainder';
   }
 
   Future<void> _load({bool silent = false}) async {
@@ -193,6 +213,18 @@ class _OrdersScreenState extends State<OrdersScreen>
   }
 
   Widget _orderCard(OrderModel order, {required bool isActive}) {
+    final statusColor = switch (order.status) {
+      'pending' => const Color(0xFF805B16),
+      'paid' || 'completed' => const Color(0xFF0A5443),
+      'cancelled' => const Color(0xFF7A4D49),
+      _ => Colors.grey.shade700,
+    };
+    final statusBackground = switch (order.status) {
+      'pending' => const Color(0xFFFFF1D6),
+      'paid' || 'completed' => const Color(0xFFEAF3ED),
+      'cancelled' => const Color(0xFFF3E9E8),
+      _ => Colors.grey.shade200,
+    };
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
@@ -216,17 +248,13 @@ class _OrdersScreenState extends State<OrdersScreen>
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
-                    color: isActive
-                        ? const Color(0xFFEAF3ED)
-                        : Colors.grey.shade200,
+                    color: statusBackground,
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
                     _statusLabel(order.status),
                     style: TextStyle(
-                      color: isActive
-                          ? const Color(0xFF0A5443)
-                          : Colors.grey.shade700,
+                      color: statusColor,
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
                     ),
@@ -271,9 +299,21 @@ class _OrdersScreenState extends State<OrdersScreen>
                 decoration: BoxDecoration(
                     color: const Color(0xFFFFF4DF),
                     borderRadius: BorderRadius.circular(12)),
-                child: const Text('Төлем расталуын күтіп тұр…',
-                    style: TextStyle(
-                        color: Color(0xFF704C11), fontWeight: FontWeight.w600)),
+                child: Row(children: [
+                  const Icon(Icons.hourglass_bottom_rounded,
+                      color: Color(0xFF805B16), size: 19),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _remainingPaymentTime(order) == Duration.zero
+                          ? 'Бронь уақыты аяқталды. Күй жаңартылуда.'
+                          : 'Төлемді растаңыз · ${_countdown(order)} қалды',
+                      style: const TextStyle(
+                          color: Color(0xFF704C11),
+                          fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ]),
               ),
             ],
             if (order.status == 'paid' && order.pickupCode != null) ...[

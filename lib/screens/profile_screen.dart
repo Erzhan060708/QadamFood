@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/brand_logo.dart';
 import '../services/api_service.dart';
 import 'auth_screen.dart';
 
@@ -216,8 +217,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                           ],
                                           const SizedBox(height: 26),
                                           Row(children: [
-                                            const Icon(Icons.eco_outlined,
-                                                color: _green, size: 19),
+                                            const BrandLogo(size: 24),
                                             const SizedBox(width: 7),
                                             const Text('Qadam Food',
                                                 style: TextStyle(
@@ -255,14 +255,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
       decoration:
           BoxDecoration(color: _green, borderRadius: BorderRadius.circular(22)),
       child: Row(children: [
-        Container(
-            width: 62,
-            height: 62,
-            decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: .15),
-                borderRadius: BorderRadius.circular(20)),
-            child: Icon(_loggedIn ? Icons.person_rounded : Icons.eco_rounded,
-                color: Colors.white, size: 32)),
+        _loggedIn
+            ? Container(
+                width: 62,
+                height: 62,
+                decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: .15),
+                    borderRadius: BorderRadius.circular(20)),
+                child: const Icon(Icons.person_rounded,
+                    color: Colors.white, size: 32))
+            : const BrandLogo(size: 62),
         const SizedBox(width: 15),
         Expanded(
             child:
@@ -296,7 +298,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ])
           ]
         ])),
-        const Icon(Icons.eco_rounded, size: 32, color: Color(0x66FFFFFF)),
+        const BrandLogo(size: 36),
       ]));
 
   Widget _impactStats(bool wide) => LayoutBuilder(builder: (_, box) {

@@ -4,6 +4,7 @@ import '../models/bag_model.dart';
 import '../services/api_service.dart';
 import '../services/favorites_service.dart';
 import '../widgets/bag_card.dart';
+import '../widgets/brand_logo.dart';
 import 'auth_screen.dart';
 import 'bag_detail_screen.dart';
 
@@ -34,7 +35,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   Map<String, dynamic> _stats = {};
   Set<String> _favorites = {};
   bool _loading = true;
+  String? _contentError;
   bool _loggedIn = false;
+  int _bookingFee = 100;
   String _name = '';
   String _email = '';
   String _query = '';
@@ -45,6 +48,17 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   void initState() {
     super.initState();
     _refresh();
+    _loadBookingConfig();
+  }
+
+  Future<void> _loadBookingConfig() async {
+    try {
+      final config = await ApiService.getBookingConfig();
+      if (!mounted) return;
+      setState(() => _bookingFee = (config['booking_fee'] as num).toInt());
+    } catch (_) {
+      // Keep the demo amount visible if the optional config request fails.
+    }
   }
 
   Future<void> _refresh() async {
@@ -86,6 +100,12 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   }
 
   Future<void> _loadContent() async {
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _contentError = null;
+      });
+    }
     try {
       final values = await Future.wait([
         ApiService.getBags(),
@@ -101,11 +121,18 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         _stats = values[2] as Map<String, dynamic>;
         _favorites = values[3] as Set<String>;
         _announcements = values[4] as List;
+        _contentError = null;
         _loading = false;
       });
     } catch (error) {
       debugPrint('Discover load error: $error');
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() {
+          _contentError =
+              'Серверге қосыла алмадық. Интернетті тексеріп, қайта көріңіз.';
+          _loading = false;
+        });
+      }
     }
   }
 
@@ -186,13 +213,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   }
 
   Widget _header() => Row(children: [
-        Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-                color: _green, borderRadius: BorderRadius.circular(13)),
-            child:
-                const Icon(Icons.eco_rounded, color: Colors.white, size: 23)),
+        const BrandLogo(size: 40),
         const SizedBox(width: 10),
         const Text('Qadam',
             style: TextStyle(
@@ -285,17 +306,27 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                             decoration: BoxDecoration(
                                 color: Colors.white.withValues(alpha: .14),
                                 borderRadius: BorderRadius.circular(20)),
-                            child: const Text('АЛМАТЫДАҒЫ КҮНДЕЛІКТІ ҰСЫНЫСТАР',
+                            child: Text(
+                                _name.isEmpty
+                                    ? 'АЛМАТЫДАҒЫ КҮНДЕЛІКТІ ҰСЫНЫСТАР'
+                                    : 'СӘЛЕМ, ${_name.split(' ').first.toUpperCase()}! · АЛМАТЫ',
                                 style: TextStyle(
                                     color: Colors.white,
                                     fontSize: 10,
                                     fontWeight: FontWeight.bold,
                                     letterSpacing: .9))),
                         const SizedBox(height: 20),
-                        Text(
-                            _name.isEmpty
-                                ? 'Көбірек үнемде.\nАз ысырап ет.'
-                                : 'Қош келдің, ${_name.split(' ').first}.\nКөбірек үнемде.',
+                        if (_name.isNotEmpty) ...[
+                          Text(
+                              'СӘЛЕМ, ${_name.split(' ').first.toUpperCase()}!',
+                              style: const TextStyle(
+                                  color: Color(0xFFDDECE4),
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: .6)),
+                          const SizedBox(height: 8),
+                        ],
+                        Text('Жақсы тағам.\nЖаңа мүмкіндік.',
                             style: TextStyle(
                                 color: Colors.white,
                                 fontSize: wide ? 48 : 36,
@@ -304,7 +335,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                                 height: 1.04)),
                         const SizedBox(height: 14),
                         Text(
-                            'Күн соңындағы дәмді тағамдарды 50–70% жеңілдікпен алып, тағам ысырабына қарсы қадам жаса.',
+                            'Күн соңындағы артық тағам — сюрприз-бокс. Бағасы ${_priceRangeLabel}; 50–70% үнемдеп, ${_bookingFee} ₸-ге бронда.',
                             style: TextStyle(
                                 color: Colors.white.withValues(alpha: .9),
                                 fontSize: 15,
@@ -325,7 +356,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                                     horizontal: 22, vertical: 15),
                                 shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(28))),
-                            child: const Text('Ұсыныстарды көру',
+                            child: const Text('Бокстарды қарау →',
                                 style: TextStyle(fontWeight: FontWeight.bold))),
                       ]))),
         ]),
@@ -382,6 +413,28 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     });
   }
 
+  String get _priceRangeLabel {
+    final prices = _bags
+        .where((bag) => bag.discountedPrice > 0)
+        .map((bag) => bag.discountedPrice)
+        .toList();
+    final minPrice =
+        prices.isEmpty ? 790 : prices.reduce((a, b) => a < b ? a : b).round();
+    final maxPrice =
+        prices.isEmpty ? 1290 : prices.reduce((a, b) => a > b ? a : b).round();
+    return '${_groupDigits(minPrice)}–${_groupDigits(maxPrice)} ₸';
+  }
+
+  String _groupDigits(int value) {
+    final digits = value.toString();
+    final grouped = StringBuffer();
+    for (var i = 0; i < digits.length; i++) {
+      if (i > 0 && (digits.length - i) % 3 == 0) grouped.write(' ');
+      grouped.write(digits[i]);
+    }
+    return grouped.toString();
+  }
+
   Widget _sectionHeading(String title, String sub) =>
       Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
         Expanded(
@@ -401,22 +454,14 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 
   Widget _howItWorks(bool wide) {
     final steps = [
+      (Icons.search_rounded, 'Боксты таңда', '6 серіктес орыннан таңда.'),
       (
-        Icons.search_rounded,
-        'Орынды тап',
-        'Жақын кафе мен наубайхананы таңда.'
+        Icons.bookmark_add_outlined,
+        '100 ₸-ге бронда',
+        'Бронь 15 минут сақталады.'
       ),
-      (
-        Icons.shopping_bag_outlined,
-        'Пакетті таңда',
-        'Күн соңындағы жаңа ұсынысты бронда.'
-      ),
-      (
-        Icons.confirmation_number_outlined,
-        'Бронь жаса',
-        'Төлем расталған соң алу кодын ал.'
-      ),
-      (Icons.restaurant_rounded, 'Алып кет', 'Көрсетілген уақытта кафеден ал.')
+      (Icons.qr_code_2_outlined, 'Kaspi QR төле', 'Чекті WhatsApp-қа жібер.'),
+      (Icons.restaurant_outlined, '6 таңбалы кодпен ал', 'Кафеден алып кет.')
     ];
     return LayoutBuilder(builder: (_, box) {
       final count = box.maxWidth > 700 ? 4 : 2;
@@ -506,10 +551,17 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                                   decoration: BoxDecoration(
                                       color: Colors.white,
                                       borderRadius: BorderRadius.circular(14)),
-                                  child: Text('⭐ ${store['rating'] ?? '4.8'}',
-                                      style: const TextStyle(
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.bold))))
+                                  child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(Icons.star_rounded,
+                                            size: 12, color: Color(0xFFFFB800)),
+                                        const SizedBox(width: 3),
+                                        Text('${store['rating'] ?? '4.8'}',
+                                            style: const TextStyle(
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.bold)),
+                                      ])))
                         ])),
                         Padding(
                             padding: const EdgeInsets.fromLTRB(11, 9, 11, 10),
@@ -623,6 +675,24 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       return const Padding(
           padding: EdgeInsets.all(42),
           child: Center(child: CircularProgressIndicator(color: _green)));
+    if (_contentError != null) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+            color: Colors.white, borderRadius: BorderRadius.circular(18)),
+        child: Column(children: [
+          const Icon(Icons.wifi_off_rounded, size: 38, color: _muted),
+          const SizedBox(height: 10),
+          Text(_contentError!, textAlign: TextAlign.center),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+              onPressed: _loadContent,
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('Қайта жүктеу')),
+        ]),
+      );
+    }
     if (_filtered.isEmpty)
       return Container(
           width: double.infinity,
@@ -654,7 +724,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         itemCount: _filtered.length,
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
-            childAspectRatio: 1.0,
+            childAspectRatio: columns == 3 ? .82 : .95,
             crossAxisSpacing: 14,
             mainAxisSpacing: 14),
         itemBuilder: (_, i) {
@@ -765,7 +835,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       );
 
   Widget _footer() => Row(children: [
-        const Icon(Icons.eco_outlined, size: 18, color: _green),
+        const BrandLogo(size: 22),
         const SizedBox(width: 7),
         const Text('Qadam Food',
             style: TextStyle(color: _ink, fontWeight: FontWeight.bold)),

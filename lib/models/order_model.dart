@@ -33,6 +33,20 @@ class OrderModel {
   factory OrderModel.fromJson(Map<String, dynamic> json) {
     final bag = json['bags'] as Map<String, dynamic>?;
     final store = bag?['stores'] as Map<String, dynamic>?;
+    final rawCreatedAt = json['created_at'].toString();
+    final parsedCreatedAt = DateTime.parse(rawCreatedAt);
+    final createdAt = parsedCreatedAt.isUtc
+        ? parsedCreatedAt
+        : DateTime.utc(
+            parsedCreatedAt.year,
+            parsedCreatedAt.month,
+            parsedCreatedAt.day,
+            parsedCreatedAt.hour,
+            parsedCreatedAt.minute,
+            parsedCreatedAt.second,
+            parsedCreatedAt.millisecond,
+            parsedCreatedAt.microsecond,
+          );
 
     return OrderModel(
       id: json['id'].toString(),
@@ -41,7 +55,7 @@ class OrderModel {
       bookingNumber: json['booking_number'] ?? 'QF-${json['id']}',
       pickupCode: json['pickup_code']?.toString(),
       status: json['status'] ?? 'pending',
-      createdAt: DateTime.parse(json['created_at']),
+      createdAt: createdAt,
       bagTitle: bag?['title'] ?? 'Surprise Bag',
       storeName: store?['name'] ?? 'Store',
       pickupTime:

@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class ApiService {
   static const String baseUrl = 'https://qadam-backend-iobo.onrender.com';
+  static const Duration _requestTimeout = Duration(seconds: 12);
 
   static Future<Map<String, String>> _authHeaders() async {
     final prefs = await SharedPreferences.getInstance();
@@ -22,10 +23,12 @@ class ApiService {
 
   static Future<Map<String, dynamic>> register(
       String email, String password, String fullName) async {
-    final res = await http.post(Uri.parse('$baseUrl/api/register'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode(
-            {'email': email, 'password': password, 'full_name': fullName}));
+    final res = await http
+        .post(Uri.parse('$baseUrl/api/register'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode(
+                {'email': email, 'password': password, 'full_name': fullName}))
+        .timeout(_requestTimeout);
     if (res.statusCode == 200) {
       final data = jsonDecode(res.body);
       final prefs = await SharedPreferences.getInstance();
@@ -37,9 +40,11 @@ class ApiService {
 
   static Future<Map<String, dynamic>> login(
       String email, String password) async {
-    final res = await http.post(Uri.parse('$baseUrl/api/login'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'email': email, 'password': password}));
+    final res = await http
+        .post(Uri.parse('$baseUrl/api/login'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'email': email, 'password': password}))
+        .timeout(_requestTimeout);
     if (res.statusCode == 200) {
       final data = jsonDecode(res.body);
       final prefs = await SharedPreferences.getInstance();
@@ -50,8 +55,9 @@ class ApiService {
   }
 
   static Future<Map<String, dynamic>> getMe() async {
-    final res = await http.get(Uri.parse('$baseUrl/api/me'),
-        headers: await _authHeaders());
+    final res = await http
+        .get(Uri.parse('$baseUrl/api/me'), headers: await _authHeaders())
+        .timeout(_requestTimeout);
     if (res.statusCode == 200) return jsonDecode(res.body);
     throw Exception('Деректерді алу мүмкін болмады');
   }
@@ -62,35 +68,41 @@ class ApiService {
       if (q.isNotEmpty) 'q': q,
       if (category.isNotEmpty) 'category': category,
     });
-    final res = await http.get(uri);
+    final res = await http.get(uri).timeout(_requestTimeout);
     if (res.statusCode == 200) return jsonDecode(res.body);
     throw Exception('Пакеттерді жүктеу мүмкін болмады');
   }
 
   static Future<List<dynamic>> getStores() async {
-    final res = await http.get(Uri.parse('$baseUrl/api/stores'));
+    final res = await http
+        .get(Uri.parse('$baseUrl/api/stores'))
+        .timeout(_requestTimeout);
     if (res.statusCode == 200) return jsonDecode(res.body);
     throw Exception('Кафелерді жүктеу мүмкін болмады');
   }
 
   static Future<Map<String, dynamic>> getMerchantStore(int storeId) async {
-    final res = await http.get(
-        Uri.parse('$baseUrl/api/merchant/stores/$storeId'),
-        headers: await _authHeaders());
+    final res = await http
+        .get(Uri.parse('$baseUrl/api/merchant/stores/$storeId'),
+            headers: await _authHeaders())
+        .timeout(_requestTimeout);
     if (res.statusCode == 200) return jsonDecode(res.body);
     throw Exception('Кафе кабинетіне кіруге рұқсат жоқ');
   }
 
   static Future<List<dynamic>> getAnnouncements(int storeId) async {
-    final res =
-        await http.get(Uri.parse('$baseUrl/api/stores/$storeId/announcements'));
+    final res = await http
+        .get(Uri.parse('$baseUrl/api/stores/$storeId/announcements'))
+        .timeout(_requestTimeout);
     if (res.statusCode == 200) return jsonDecode(res.body);
     throw Exception('Хабарландыруларды алу мүмкін болмады');
   }
 
   static Future<List<dynamic>> getAllAnnouncements() async {
     try {
-      final res = await http.get(Uri.parse('$baseUrl/api/announcements'));
+      final res = await http
+          .get(Uri.parse('$baseUrl/api/announcements'))
+          .timeout(_requestTimeout);
       if (res.statusCode == 200) return jsonDecode(res.body);
     } catch (_) {}
     return [];
@@ -98,11 +110,13 @@ class ApiService {
 
   static Future<void> createAnnouncement(
       int storeId, String title, String body) async {
-    final res = await http.post(
-      Uri.parse('$baseUrl/api/merchant/stores/$storeId/announcements'),
-      headers: await _authHeaders(),
-      body: jsonEncode({'title': title, 'body': body}),
-    );
+    final res = await http
+        .post(
+          Uri.parse('$baseUrl/api/merchant/stores/$storeId/announcements'),
+          headers: await _authHeaders(),
+          body: jsonEncode({'title': title, 'body': body}),
+        )
+        .timeout(_requestTimeout);
     if (res.statusCode != 200) {
       final data = jsonDecode(res.body);
       throw Exception(data['detail'] ?? 'Хабарландыру жарияланбады');
@@ -110,7 +124,9 @@ class ApiService {
   }
 
   static Future<Map<String, dynamic>> getStats() async {
-    final res = await http.get(Uri.parse('$baseUrl/api/stats'));
+    final res = await http
+        .get(Uri.parse('$baseUrl/api/stats'))
+        .timeout(_requestTimeout);
     if (res.statusCode == 200) return jsonDecode(res.body);
     return {
       'meals_saved': 0,
@@ -140,7 +156,9 @@ class ApiService {
   }
 
   static Future<Map<String, dynamic>> getBookingConfig() async {
-    final res = await http.get(Uri.parse('$baseUrl/api/config/booking'));
+    final res = await http
+        .get(Uri.parse('$baseUrl/api/config/booking'))
+        .timeout(_requestTimeout);
     if (res.statusCode == 200) return jsonDecode(res.body);
     throw Exception('Брондау параметрлерін алу мүмкін болмады');
   }
@@ -157,7 +175,7 @@ class ApiService {
         final res = await http
             .post(Uri.parse('$baseUrl/api/orders/reserve'),
                 headers: headers, body: body)
-            .timeout(const Duration(seconds: 20));
+            .timeout(_requestTimeout);
         if (res.statusCode == 200) return jsonDecode(res.body);
         final detail = _responseDetail(res.body);
         if (res.statusCode == 401) {
@@ -187,8 +205,9 @@ class ApiService {
   }
 
   static Future<List<dynamic>> getOrders() async {
-    final res = await http.get(Uri.parse('$baseUrl/api/orders/me'),
-        headers: await _authHeaders());
+    final res = await http
+        .get(Uri.parse('$baseUrl/api/orders/me'), headers: await _authHeaders())
+        .timeout(_requestTimeout);
     if (res.statusCode == 200) return jsonDecode(res.body);
     throw Exception('Заказдарды алу мүмкін болмады');
   }
@@ -200,7 +219,9 @@ class ApiService {
         if (status != null && status.isNotEmpty) 'status': status
       },
     );
-    final res = await http.get(uri, headers: _adminHeaders(password));
+    final res = await http
+        .get(uri, headers: _adminHeaders(password))
+        .timeout(_requestTimeout);
     if (res.statusCode == 200) return jsonDecode(res.body);
     throw Exception(
         _responseDetail(res.body) ?? 'Брондарды алу мүмкін болмады');
@@ -208,18 +229,20 @@ class ApiService {
 
   static Future<Map<String, dynamic>> confirmBooking(
       int id, String password) async {
-    final res = await http.post(
-        Uri.parse('$baseUrl/api/admin/orders/$id/confirm'),
-        headers: _adminHeaders(password));
+    final res = await http
+        .post(Uri.parse('$baseUrl/api/admin/orders/$id/confirm'),
+            headers: _adminHeaders(password))
+        .timeout(_requestTimeout);
     if (res.statusCode == 200) return jsonDecode(res.body);
     throw Exception(
         _responseDetail(res.body) ?? 'Төлемді растау мүмкін болмады');
   }
 
   static Future<void> cancelBooking(int id, String password) async {
-    final res = await http.post(
-        Uri.parse('$baseUrl/api/admin/orders/$id/cancel'),
-        headers: _adminHeaders(password));
+    final res = await http
+        .post(Uri.parse('$baseUrl/api/admin/orders/$id/cancel'),
+            headers: _adminHeaders(password))
+        .timeout(_requestTimeout);
     if (res.statusCode != 200) {
       throw Exception(
           _responseDetail(res.body) ?? 'Броннан бас тарту мүмкін болмады');
@@ -227,8 +250,10 @@ class ApiService {
   }
 
   static Future<void> redeemPickupCode(String code, String password) async {
-    final res = await http.post(Uri.parse('$baseUrl/api/admin/redeem'),
-        headers: _adminHeaders(password), body: jsonEncode({'code': code}));
+    final res = await http
+        .post(Uri.parse('$baseUrl/api/admin/redeem'),
+            headers: _adminHeaders(password), body: jsonEncode({'code': code}))
+        .timeout(_requestTimeout);
     if (res.statusCode != 200) {
       throw Exception(
           _responseDetail(res.body) ?? 'Кодты растау мүмкін болмады');
@@ -241,7 +266,9 @@ class ApiService {
   }
 
   static Future<List<dynamic>> getUsers() async {
-    final res = await http.get(Uri.parse('$baseUrl/api/users'));
+    final res = await http
+        .get(Uri.parse('$baseUrl/api/users'))
+        .timeout(_requestTimeout);
     if (res.statusCode == 200) return jsonDecode(res.body);
     throw Exception('Қолданушыларды жүктеу мүмкін болмады');
   }

@@ -45,9 +45,8 @@ class BagCard extends StatelessWidget {
                 ClipRRect(
                   borderRadius:
                       const BorderRadius.vertical(top: Radius.circular(20)),
-                  child: SizedBox(
-                    height: 140,
-                    width: double.infinity,
+                  child: AspectRatio(
+                    aspectRatio: 4 / 3,
                     child: image != null && image.isNotEmpty
                         ? (image.startsWith('assets/')
                             ? Image.asset(image,
@@ -227,7 +226,7 @@ class BagCard extends StatelessWidget {
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
-                          '−${bag.discountPercent.toInt()}%',
+                          '−${bag.discountPercent.round()}%',
                           style: const TextStyle(
                             color: Color(0xFFFF8A00),
                             fontSize: 11,
@@ -237,6 +236,23 @@ class BagCard extends StatelessWidget {
                       ),
                     ],
                   ),
+                  if (bag.storeAddress.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Row(children: [
+                      const Icon(Icons.location_on_outlined,
+                          size: 14, color: Color(0xFF68766E)),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          bag.storeAddress,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              color: Color(0xFF68766E), fontSize: 11),
+                        ),
+                      ),
+                    ]),
+                  ],
                   const SizedBox(height: 10),
                   Container(
                     padding: const EdgeInsets.all(10),

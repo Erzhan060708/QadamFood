@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/brand_logo.dart';
 import '../services/api_service.dart';
 
 class AuthScreen extends StatefulWidget {
@@ -143,14 +144,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    Container(
-                        width: 48,
-                        height: 48,
-                        decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: .16),
-                            borderRadius: BorderRadius.circular(15)),
-                        child: const Icon(Icons.eco_rounded,
-                            color: Colors.white, size: 27)),
+                    const BrandLogo(size: 50),
                     const SizedBox(height: 20),
                     Text(
                         _isLogin ? 'Қайта қош келдіңіз.' : 'Бір қадам жасаңыз.',
