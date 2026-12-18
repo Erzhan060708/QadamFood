@@ -454,7 +454,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 
   Widget _howItWorks(bool wide) {
     final steps = [
-      (Icons.search_rounded, 'Боксты таңда', '6 серіктес орыннан таңда.'),
+      (Icons.search_rounded, 'Боксты таңда', '10 серіктес орыннан таңда.'),
       (
         Icons.bookmark_add_outlined,
         '100 ₸-ге бронда',
